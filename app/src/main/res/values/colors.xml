@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholders for wDSP's colors.xml: swap the six group colours and the accent for the real values. -->
+<!-- The same look as wRight: its backgrounds (drawable[-night]/app_background), card fill, text colours and card accents. -->
 <resources>
-    <color name="accent">#34C3B3</color>
-    <color name="on_accent">#06231F</color>
-    <color name="bg">#F4F6F9</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_2">#E9EDF2</color>
-    <color name="line">#C9D1DB</color>
-    <color name="text">#161C25</color>
-    <color name="muted">#5B6676</color>
+    <color name="accent">#028889</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="bg">#EAEAE9</color>
+    <color name="surface">#EBEBEA</color>
+    <color name="card_bg">#F0EBEBEA</color>
+    <color name="line">#66000000</color>
+    <color name="text">#212121</color>
+    <color name="muted">#757575</color>
     <color name="warn">#B26B00</color>
     <color name="bad">#C0392B</color>
-    <color name="g1">#D9534F</color>
-    <color name="g2">#9B59D0</color>
-    <color name="g3">#5C6BC0</color>
-    <color name="g4">#3F8FE0</color>
-    <color name="g5">#1E9BD6</color>
-    <color name="g6">#26A69A</color>
+    <color name="g1">#028889</color>
+    <color name="g2">#0085A4</color>
+    <color name="g3">#2B7DB6</color>
+    <color name="g4">#6F70B4</color>
+    <color name="g5">#9F5E9D</color>
+    <!-- the cluster's display, from a photo of it: the same in the light and the dark mode -->
+    <color name="maxidot_lit">#F6F310</color>
+    <color name="maxidot_unlit">#2A3C05</color>
+    <color name="maxidot_grid">#4E641E</color>
+    <color name="cluster_bg">#000000</color>
+    <!-- the notification icon's own colour -->
     <color name="dot">#FF9A2E</color>
-    <color name="dot_bg">#120C06</color>
-    <color name="cluster_bg">#090604</color>
-    <color name="dot_off">#3A2A18</color>
+    <bool name="light_status_bar">true</bool>
 </resources>

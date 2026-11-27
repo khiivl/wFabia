@@ -21,9 +21,11 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import de.wfabia.R;
+import de.wfabia.core.MaxidotPixels;
 import de.wfabia.core.Modules;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +36,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
     private static final class Card {
         String key;
         SwitchMaterial sw;
+        LinearLayout body;
         TextView chip, detail;
         final List<String> subKeys = new ArrayList<>();
         final List<SwitchMaterial> subSwitches = new ArrayList<>();
@@ -41,10 +44,15 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Card> cards = new ArrayList<>();
-    private final TextView[][] cells = new TextView[2][10];
+    private MaxidotView maxidot;
     private TextView previewNote, helpText;
     private EditText allowEdit;
     private SwitchMaterial wrightSwitch;
+    /** the CAN card's folded part: its options, the adapter's diagnostics and the adapter's tools */
+    private LinearLayout canMore;
+    private TextView canDiag;
+    private boolean canExpanded;
+    private static final String STATE_CAN_EXPANDED = "can_expanded";
     private VehicleWhitelist whitelist;
     private Modules mods;
     private StateHub hub;
@@ -57,7 +65,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
         }
     };
 
-    /** the cells follow the display's own rate (text scrolls at about 5 Hz), the cards the slower poll */
+    /** the preview follows the display's own rate (text scrolls at about 5 Hz), the cards the slower poll */
     private final Runnable previewPoll = new Runnable() {
         @Override public void run() {
             refreshPreview();
@@ -71,8 +79,15 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
         hub = StateHub.get();
         mods = hub.modules(this);
         whitelist = new VehicleWhitelist(new PrefsStore(this));
+        // a switch between light and dark mode recreates the screen: the CAN card stays as it was
+        canExpanded = savedInstanceState != null && savedInstanceState.getBoolean(STATE_CAN_EXPANDED);
         buildUi();
         ContextCompat.startForegroundService(this, new Intent(this, FabiaService.class));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(STATE_CAN_EXPANDED, canExpanded);
     }
 
     @Override protected void onStart() {
@@ -124,41 +139,31 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
         // preview
         LinearLayout panel = panel();
         panel.addView(text("Maxidot preview  (2 × 10 cells)", 14, R.color.muted, false));
+        // the display in its black surround, only as large as its dots need
         LinearLayout cluster = new LinearLayout(this);
-        cluster.setOrientation(LinearLayout.VERTICAL);
         cluster.setBackgroundColor(color(R.color.cluster_bg));
-        cluster.setPadding(dp(10), dp(10), dp(10), dp(10));
-        for (int r = 0; r < 2; r++) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < 10; c++) {
-                TextView t = new TextView(this);
-                t.setGravity(Gravity.CENTER);
-                t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                t.setTextSize(22);
-                t.setTextColor(color(R.color.dot));
-                t.setBackgroundResource(R.drawable.cell_bg);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
-                lp.setMargins(dp(2), dp(2), dp(2), dp(2));
-                row.addView(t, lp);
-                cells[r][c] = t;
-            }
-            cluster.addView(row);
-        }
-        panel.addView(cluster, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        cluster.setPadding(dp(14), dp(12), dp(14), dp(12));
+        maxidot = new MaxidotView(this);
+        cluster.addView(maxidot, new LinearLayout.LayoutParams(dp(8) * MaxidotPixels.WIDTH, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams clusterLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clusterLp.gravity = Gravity.CENTER_HORIZONTAL;
+        clusterLp.topMargin = dp(8);
+        clusterLp.bottomMargin = dp(8);
+        panel.addView(cluster, clusterLp);
         previewNote = text("", 14, R.color.muted, false);
         panel.addView(previewNote);
         root.addView(panel, margin());
 
         addCard(root, Modules.ZLINK, "Zlink tap", "Navigation and media from the phone, 127.0.0.1:1555", R.color.g1, false);
         addCard(root, Modules.OHU, "Open Headunit source", "Navigation and media from Open Headunit (with the frame forwarder) instead of Zlink", R.color.g2, false);
-        addCard(root, Modules.MSESS, "MediaSession media", "The track that is playing on the head unit now, from any app", R.color.g5, false);
-        addCard(root, Modules.DISPLAY, "Maxidot display", "Two rows on the instrument cluster", R.color.g3, false,
+        addCard(root, Modules.MSESS, "MediaSession media", "The track that is playing on the head unit now, from any app", R.color.g3, false);
+        addCard(root, Modules.DISPLAY, "Maxidot display", "Two rows on the instrument cluster", R.color.g4, false,
             new String[][]{{Modules.NAV, "Navigation"}, {Modules.LANES, "Lanes"}, {Modules.EXIT, "Exit names"}, {Modules.MEDIA, "Media"}, {Modules.SPEED, "GPS speed"}});
-        addCard(root, Modules.CAN, "CAN link", "CANable (16D0:117E), comfort bus, 100 kbit/s", R.color.g4, false,
+        Card can = addCard(root, Modules.CAN, "CAN link", "CANable (16D0:117E), comfort bus, 100 kbit/s", R.color.g5, false,
             new String[][]{{Modules.NOTX, "Receive only, but acknowledge frames (sends nothing)"}, {Modules.LISTEN, "Listen only, silent: no ACK, nothing sent"},
                 {Modules.DIAG, "Diagnostics: query the adapter (V, F)"}, {Modules.RECOVER, "Auto-recovery: reset / reopen when silent"}});
-        Card bridge = addCard(root, Modules.BRIDGE, "adb CAN bridge", "Sniff and send from the PC: adb forward tcp:7788 tcp:7788", R.color.g6, false,
+        foldCanCard(can);
+        Card bridge = addCard(root, Modules.BRIDGE, "adb CAN bridge", "Sniff and send from the PC: adb forward tcp:7788 tcp:7788", R.color.g1, false,
             new String[][]{{Modules.SNIFF, "Sniff stream"}, {Modules.SEND, "Allow send"}});
         LinearLayout allowRow = new LinearLayout(this);
         allowRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -168,7 +173,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
         allowEdit.setTextSize(13);
         allowEdit.setText(mods.allowlistText());
         allowRow.addView(allowEdit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button apply = new Button(this);
+        Button apply = new MaterialButton(this);
         apply.setText("Apply");
         apply.setOnClickListener(v -> {
             mods.setAllowlist(allowEdit.getText().toString());
@@ -193,27 +198,9 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
             }
         });
         ((LinearLayout) vehicle.detail.getParent()).addView(wrightSwitch);
-        addCard(root, "auto", "Automations", "Rules, for example windows up when parked (later)", R.color.g5, true);
+        addCard(root, "auto", "Automations", "Rules, for example windows up when parked (later)", R.color.g3, true);
 
-        Button askUsb = new Button(this);
-        askUsb.setText("Ask for USB permission again");
-        askUsb.setOnClickListener(v -> startService(new Intent(this, FabiaService.class).setAction(FabiaService.ACTION_ASK_USB)));
-        root.addView(askUsb, margin());
-
-        Button leaveDfu = new Button(this);
-        leaveDfu.setText("Exit DFU mode (start the CANable's firmware)");
-        leaveDfu.setOnClickListener(v -> new Thread(() -> {
-            String msg = new UsbWireFactory(this).leaveDfu();
-            runOnUiThread(() -> android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show());
-        }, "leave-dfu").start());
-        root.addView(leaveDfu, margin());
-
-        Button serialTest = new Button(this);
-        serialTest.setText("Serial test (talk to the CANable by hand)");
-        serialTest.setOnClickListener(v -> startActivity(new Intent(this, SerialTestActivity.class)));
-        root.addView(serialTest, margin());
-
-        Button stop = new Button(this);
+        Button stop = new MaterialButton(this);
         stop.setText("Stop service");
         stop.setOnClickListener(v -> startService(new Intent(this, FabiaService.class).setAction(FabiaService.ACTION_STOP)));
         root.addView(stop, margin());
@@ -230,7 +217,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
             t.setTypeface(Typeface.MONOSPACE);
             t.setTextIsSelectable(true);
             root.addView(t, margin());
-            Button clear = new Button(this);
+            Button clear = new MaterialButton(this);
             clear.setText("Clear crash report");
             clear.setOnClickListener(v -> {
                 crash.delete();
@@ -254,30 +241,79 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(14), dp(14), dp(14), dp(14));
-        p.setBackgroundColor(color(R.color.surface));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(color(R.color.card_bg));
+        bg.setStroke(dp(1), color(R.color.line));
+        bg.setCornerRadius(dp(5));
+        p.setBackground(bg);
         return p;
+    }
+
+    /** Keeps the CAN card small: the head shows the state and the counters; everything else opens on demand. */
+    private void foldCanCard(Card card) {
+        canMore = new LinearLayout(this);
+        canMore.setOrientation(LinearLayout.VERTICAL);
+        for (SwitchMaterial s : card.subSwitches) {
+            card.body.removeView(s);
+            canMore.addView(s);
+        }
+        canDiag = text("", 12, R.color.muted, false);
+        canDiag.setTypeface(Typeface.MONOSPACE);
+        canDiag.setTextIsSelectable(true);
+        canMore.addView(canDiag, margin());
+
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tool(tools, "USB permission", v -> startService(new Intent(this, FabiaService.class).setAction(FabiaService.ACTION_ASK_USB)));
+        tool(tools, "Exit DFU mode", v -> new Thread(() -> {
+            String msg = new UsbWireFactory(this).leaveDfu();
+            runOnUiThread(() -> android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show());
+        }, "leave-dfu").start());
+        tool(tools, "Serial test", v -> startActivity(new Intent(this, SerialTestActivity.class)));
+        canMore.addView(tools, margin());
+
+        MaterialButton toggle = new MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        toggle.setTextColor(color(R.color.accent));
+        toggle.setOnClickListener(v -> {
+            canExpanded = !canExpanded;
+            showCanMore(toggle);
+            refresh();
+        });
+        card.body.addView(toggle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.body.addView(canMore);
+        showCanMore(toggle);
+    }
+
+    private void showCanMore(Button toggle) {
+        toggle.setText(canExpanded ? "Hide options and tools  ▴" : "Options and tools  ▾");
+        canMore.setVisibility(canExpanded ? View.VISIBLE : View.GONE);
+    }
+
+    private void tool(LinearLayout row, String label, View.OnClickListener onClick) {
+        Button b = new MaterialButton(this);
+        b.setText(label);
+        b.setOnClickListener(onClick);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMarginStart(dp(4));
+        lp.setMarginEnd(dp(4));
+        row.addView(b, lp);
     }
 
     private Card addCard(LinearLayout root, String key, String title, String sub, int accent, boolean planned, String[]... subs) {
         Card card = new Card();
         card.key = key;
         MaterialCardView mc = new MaterialCardView(this);
-        mc.setCardBackgroundColor(color(R.color.surface));
-        mc.setStrokeColor(color(R.color.line));
+        // as in wRight: a see-through fill over the background and a thin outline in the card's colour
+        mc.setCardBackgroundColor(color(R.color.card_bg));
+        mc.setStrokeColor(color(accent));
         mc.setStrokeWidth(dp(1));
-        mc.setRadius(dp(10));
+        mc.setRadius(dp(5));
         mc.setCardElevation(0);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        View stripe = new View(this);
-        stripe.setBackgroundColor(color(accent));
-        row.addView(stripe, new LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), dp(12), dp(14), dp(12));
-        row.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.body = body;
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -319,7 +355,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
             card.subKeys.add(sk);
             card.subSwitches.add(ss);
         }
-        mc.addView(row);
+        mc.addView(body);
         root.addView(mc, margin());
         cards.add(card);
         return card;
@@ -335,7 +371,7 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
             case Modules.ZLINK: return hub.zlinkUp ? "connected" : "waiting";
             case Modules.OHU: return hub.ohuFrames > 0 && hub.ohuLastMs >= 0 && hub.ohuLastMs < 5000 ? "receiving" : "waiting";
             case Modules.MSESS: return hub.msessInfo.startsWith("playing") ? "playing" : hub.msessInfo.startsWith("needs") ? "needs access" : "listening";
-            case Modules.CAN: return hub.canState + "\nrx " + hub.canRx + "  tx " + hub.canTx + "  dropped " + hub.canDropped + "  opened " + hub.canOpens + "x\n" + hub.txInfo + "\nusb: " + hub.usbInfo + (hub.usbEvents.isEmpty() ? "" : "  [" + hub.usbEvents + "]") + "\nadapter: " + hub.adapterInfo + "\n" + hub.lastCan;
+            case Modules.CAN: return hub.canUp ? "connected" : hub.accOn ? "waiting" : "paused";
             case Modules.DISPLAY: return hub.displayLinked ? "linked" : "not linked";
             case Modules.BRIDGE: return hub.bridgeRunning ? hub.bridgeClients + " client(s)" : "not listening";
             case Modules.VEHICLE: return hub.vehicleClients + " app(s) connected";
@@ -346,7 +382,9 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
     private String detailOf(Card c) {
         switch (c.key) {
             case Modules.ZLINK: return hub.zlinkState + (hub.zlinkUp ? "  frames " + hub.zlinkFrames + "\n" + hub.navSummary : "");
-            case Modules.CAN: return hub.canState + "\nrx " + hub.canRx + "  tx " + hub.canTx + "  dropped " + hub.canDropped + "\n" + hub.lastCan;
+            case Modules.CAN:
+                if (!mods.wanted(c.key)) return "";
+                return hub.canState + (hub.canUp ? "\nrx " + hub.canRx + "  tx " + hub.canTx + "  dropped " + hub.canDropped : "");
             case Modules.OHU: return hub.ohuInfo;
             case Modules.MSESS: return hub.msessInfo;
             case Modules.DISPLAY: return hub.displayState + (mods.effective(Modules.SPEED) ? "\n" + hub.speedInfo : "");
@@ -380,21 +418,22 @@ public class MainActivity extends AppCompatActivity implements Modules.Listener 
             // on only when the installed wRight really is allowed: a wRight signed with another key than the one that was allowed
             // is rejected, so the switch shows off and switching it on pins the installed certificate again
             if (wrightSwitch != null) wrightSwitch.setChecked(whitelist.isAllowed(getPackageManager(), VehicleWhitelist.WRIGHT));
+            if (canExpanded) {
+                String diag = "opened " + hub.canOpens + "x\n" + hub.txInfo + "\nusb: " + hub.usbInfo + (hub.usbEvents.isEmpty() ? "" : "  [" + hub.usbEvents + "]")
+                    + "\nadapter: " + hub.adapterInfo + "\n" + hub.lastCan;
+                // only on a change, so that a text selection survives the poll
+                if (!diag.contentEquals(canDiag.getText())) canDiag.setText(diag);
+            }
             refreshPreview();
         } finally {
             refreshing = false;
         }
     }
 
-    /** the 2x10 cells: what the cluster shows, or, with no cluster linked, what it would show */
+    /** the two rows: what the cluster shows, or, with no cluster linked, what it would show */
     private void refreshPreview() {
         String[] rows = hub.rows;
-        for (int r = 0; r < 2; r++) {
-            for (int c = 0; c < 10; c++) {
-                char ch = rows[r].length() > c ? rows[r].charAt(c) : ' ';
-                cells[r][c].setText(ch == ' ' ? "" : String.valueOf(ch));
-            }
-        }
+        maxidot.show(rows[0], rows[1]);
         String note;
         if (hub.displayLinked) note = hub.displayState;
         else if (!mods.wanted(Modules.DISPLAY)) note = "Preview only: the display module is off, so the cluster stays blank.";

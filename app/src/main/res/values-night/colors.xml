@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0E1218</color>
-    <color name="surface">#161C25</color>
-    <color name="surface_2">#1D2530</color>
-    <color name="line">#2A3441</color>
-    <color name="text">#E7EBF1</color>
-    <color name="muted">#8D98A8</color>
+    <color name="accent">#79BCBD</color>
+    <color name="on_accent">#000000</color>
+    <color name="bg">#262627</color>
+    <color name="surface">#29292B</color>
+    <color name="card_bg">#F029292B</color>
+    <color name="line">#66000000</color>
+    <color name="text">#E0E0E0</color>
+    <color name="muted">#BDBDBD</color>
     <color name="warn">#E8A43A</color>
     <color name="bad">#E5594F</color>
-    <color name="g5">#29B6F6</color>
+    <color name="g1">#79BCBD</color>
+    <color name="g2">#61A9C2</color>
+    <color name="g3">#6593BF</color>
+    <color name="g4">#7B79AE</color>
+    <color name="g5">#8F5D8D</color>
+    <bool name="light_status_bar">false</bool>
 </resources>

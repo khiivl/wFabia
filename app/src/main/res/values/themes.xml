@@ -8,7 +8,10 @@
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/text</item>
         <item name="android:colorBackground">@color/bg</item>
-        <item name="android:windowBackground">@color/bg</item>
+        <!-- wRight's background, in the light and the dark mode; it also shows through the status bar -->
+        <item name="android:windowBackground">@drawable/app_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/muted</item>
     </style>
